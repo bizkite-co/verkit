@@ -112,3 +112,18 @@ $theme = Invoke-RestMethod `
 # $theme.theme.header_background_ansi     -> ANSI 256 index 237 background escape
 # $theme.theme.header_background_rgb_hex  -> "#3a3a3a"
 ```
+
+---
+
+## For AI Agents
+
+Projects that depend on `verkit` should follow its conventions: vim-style
+navigation (`from verkit.keys import VIM_BINDINGS`), the shared theme, and a
+`mise`-only local dev override (PyPI release everywhere else).
+
+```bash
+verkit conventions          # print the guide (add --json for structured output)
+verkit init-agent --mise    # add pointer to AGENTS.md and a mise.toml template
+```
+
+See also `AGENTS.md` and `llms.txt` in this repo.

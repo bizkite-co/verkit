@@ -1,8 +1,10 @@
 import argparse
 import sys
+from pathlib import Path
 
 from rich.console import Console
 
+from verkit.agent import conventions_json, guide_text, init_agent
 from verkit.inspector import display_version_info
 from verkit.promoter import promote_version
 from verkit.tagger import release_version, tag_version
@@ -47,6 +49,15 @@ def main():
         help="Promote and tag locally only",
     )
 
+    # verkit conventions [--json]
+    conv_p = subparsers.add_parser("conventions", help="Print conventions for AI agents")
+    conv_p.add_argument("--json", action="store_true", help="Structured output")
+
+    # verkit init-agent
+    init_p = subparsers.add_parser("init-agent", help="Add verkit guidance to a project")
+    init_p.add_argument("--dir", default=".", help="Project directory")
+    init_p.add_argument("--mise", action="store_true", help="Also write mise.toml template")
+
     args = parser.parse_args()
     console = Console()
 
@@ -55,7 +66,12 @@ def main():
         return
 
     try:
-        if args.command == "promote":
+        if args.command == "conventions":
+            print(conventions_json() if args.json else guide_text())
+        elif args.command == "init-agent":
+            changed = init_agent(Path(args.dir), mise=args.mise)
+            console.print("\n".join(f"updated {c}" for c in changed) or "already up to date")
+        elif args.command == "promote":
             promote_version(args.part, console=console, allow_amend=getattr(args, "allow_amend", True))
         elif args.command == "tag":
             tag_version(console=console, push=getattr(args, "push", True))
