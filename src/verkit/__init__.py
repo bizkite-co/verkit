@@ -12,7 +12,7 @@ from verkit.promoter import promote_version
 from verkit.tagger import release_version, tag_version
 from verkit.theme import DEFAULT, Theme
 
-__version__ = "0.2.0"
+__version__ = get_installed_version("verkit")
 __all__ = [
     "DEFAULT",
     "Theme",
