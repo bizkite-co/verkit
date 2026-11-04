@@ -30,9 +30,23 @@ uv add verkit
 ## CLI Usage
 
 ### Inspect version info
-Inspect current working tree and HEAD committed versions:
+Inspect current running version, PyPI version, and local project version:
 ```bash
 verkit inspect
+# or alias:
+verkit version
+# or flag:
+verkit --version
+```
+
+### Self-upgrade / Sync to local dev checkout
+Sync active virtualenv to local `~/repos/verkit` dev source (or upgrade from PyPI):
+```bash
+verkit self-up
+# or
+verkit version up
+# or force latest from PyPI:
+verkit self-up --pypi
 ```
 
 ### Promote version
@@ -118,7 +132,9 @@ $theme = Invoke-RestMethod `
 ## For AI Agents
 
 Projects that depend on `verkit` should follow its conventions: vim-style
-navigation (`from verkit.keys import VIM_BINDINGS`), the shared theme, and a
+navigation (`from verkit.keys import VIM_BINDINGS`), the shared theme, the
+visual style rules (no borders — prefer color and formatting; no buttons —
+prefer keyboard-driven design with `BINDINGS` shown in the `Footer`), and a
 `mise`-only local dev override (PyPI release everywhere else).
 
 ```bash

@@ -1,4 +1,4 @@
-from verkit.inspector import inspect_project
+from verkit.inspector import get_package_origin, inspect_project
 
 def test_inspect_python_project(tmp_path):
     pyproject = tmp_path / "pyproject.toml"
@@ -18,3 +18,13 @@ def test_inspect_unknown_project(tmp_path):
     info = inspect_project(tmp_path)
     assert info.version == "unknown"
     assert info.source is None
+
+def test_get_package_origin_unknown():
+    origin = get_package_origin("nonexistent_package_xyz123")
+    assert origin["is_editable"] is False
+    assert origin["source"] == "pypi"
+
+def test_get_package_origin_verkit():
+    origin = get_package_origin("verkit")
+    assert isinstance(origin["is_editable"], bool)
+    assert origin["source"] in ("local-dev", "wheel", "pypi")

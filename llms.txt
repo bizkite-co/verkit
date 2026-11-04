@@ -2,8 +2,15 @@
 
 > Polyglot project version inspector, promoter, tagger and release CLI, plus the shared Rich theme and vim-style Textual key conventions for the author's Python TUIs. If your project depends on verkit, read the conventions guide first.
 
+## Dev vs. Released Verkit (mise standard)
+- **Local machine with `~/repos/verkit`**: run the local dev source in development (`uv pip install -e ~/repos/verkit`).
+- **Everywhere else (CI, Docker, end-users)**: install the published package from PyPI (`pyproject.toml` declares a plain dependency `"verkit"`). Never add path/editable dependencies to `pyproject.toml`.
+- **Mise template**: Run `verkit init-agent --mise` in a consumer project to write `mise.toml` which sets `VERKIT_DEV = "~/repos/verkit"` and overrides `mise run install` to install local editable source if present.
+- **Inspect**: Run `verkit inspect` (or `verkit version`) to display whether the running verkit is from local dev source or PyPI.
+- **Self-update**: Run `verkit self-up` (or `verkit version up`) to sync/upgrade verkit in the active venv.
+
 ## Agent guidance
-- [Conventions guide](https://raw.githubusercontent.com/bizkite-co/verkit/main/src/verkit/agent_guide.md): vim navigation, theme, mise dev-vs-PyPI rule. Also `verkit conventions [--json]`.
+- [Conventions guide](https://raw.githubusercontent.com/bizkite-co/verkit/main/src/verkit/agent_guide.md): vim navigation, theme, style rules (no borders — color and formatting instead; no buttons — keyboard-driven BINDINGS + Footer), mise dev-vs-PyPI rule. Also `verkit conventions [--json]`.
 - [AGENTS.md](https://raw.githubusercontent.com/bizkite-co/verkit/main/AGENTS.md): working on verkit itself.
 
 ## Code

@@ -5,7 +5,7 @@ from pathlib import Path
 from rich.console import Console
 
 from verkit.agent import conventions_json, guide_text, init_agent
-from verkit.inspector import display_version_info
+from verkit.inspector import display_version_info, get_installed_version, self_up
 from verkit.promoter import promote_version
 from verkit.tagger import release_version, tag_version
 
@@ -15,10 +15,22 @@ def main():
         prog="verkit",
         description="Polyglot project version inspector, promoter, tagger, and release workflow tool",
     )
+    parser.add_argument(
+        "-v", "--version", action="store_true", help="Show version and exit"
+    )
     subparsers = parser.add_subparsers(dest="command", help="Subcommand to run")
 
-    # verkit inspect
+    # verkit inspect / verkit version [up]
     subparsers.add_parser("inspect", help="Inspect working tree and HEAD version")
+
+    ver_p = subparsers.add_parser("version", help="Show version info (alias for inspect)")
+    ver_sub = ver_p.add_subparsers(dest="version_action")
+    ver_up = ver_sub.add_parser("up", help="Upgrade verkit (to local dev if present, else PyPI)")
+    ver_up.add_argument("--pypi", action="store_true", help="Force upgrade from PyPI even if local dev checkout exists")
+
+    # verkit self-up [--pypi]
+    selfup_p = subparsers.add_parser("self-up", help="Upgrade verkit (to local dev if present, else PyPI)")
+    selfup_p.add_argument("--pypi", action="store_true", help="Force upgrade from PyPI even if local dev checkout exists")
 
     # verkit promote <major|minor|patch>
     promote_p = subparsers.add_parser("promote", help="Bump version and commit/amend")
@@ -61,8 +73,19 @@ def main():
     args = parser.parse_args()
     console = Console()
 
-    if not args.command or args.command == "inspect":
+    if args.version:
+        console.print(f"verkit {get_installed_version('verkit')}")
+        return
+
+    if not args.command or args.command in ("inspect", "version"):
+        if getattr(args, "version_action", None) == "up":
+            self_up(console, pypi=getattr(args, "pypi", False))
+            return
         display_version_info(console, "verkit")
+        return
+
+    if args.command == "self-up":
+        self_up(console, pypi=getattr(args, "pypi", False))
         return
 
     try:

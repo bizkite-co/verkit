@@ -77,16 +77,22 @@ def _can_amend_version_safely(git_root: Path) -> Tuple[bool, str]:
 
 def _stage_version_files(git_root: Path, project_root: Path) -> List[str]:
     staged: List[str] = []
+    found_any = False
     for name in _VERSION_FILES:
         target = project_root / name
         if target.exists():
+            found_any = True
             res = _git("add", str(target), cwd=git_root)
-            if res.returncode == 0:
-                try:
-                    rel = str(target.relative_to(git_root))
-                except ValueError:
-                    rel = name
-                staged.append(rel)
+            if res.returncode != 0:
+                err = (res.stderr or res.stdout or "").strip()
+                raise RuntimeError(f"Failed to stage {name}: {err}")
+            try:
+                rel = str(target.relative_to(git_root))
+            except ValueError:
+                rel = name
+            staged.append(rel)
+    if not found_any:
+        raise RuntimeError("No version files found to stage after bump.")
     return staged
 
 

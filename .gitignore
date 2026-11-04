@@ -5,3 +5,5 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+.task-agent/
+docs/tasks
