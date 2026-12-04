@@ -7,7 +7,7 @@ import sys
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional
 
 from rich.console import Console
 
@@ -147,7 +147,7 @@ def display_version_info(
             console.print(f"[dim]Latest PyPI version:[/dim] {latest_v} (up to date)")
 
     try:
-        info = get_project_version(root)
+        info = get_project_version(root or find_project_root())
         if info.version != "unknown":
             console.print(
                 f"[dim]Local project version:[/dim] {info.version} (from {info.source})"
@@ -253,12 +253,93 @@ def get_project_version(root: Optional[Path] = None) -> VersionInfo:
     return VersionInfo(version="unknown", source=None)
 
 
+def _git_root(path: Path) -> Optional[Path]:
+    result = subprocess.run(
+        ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode == 0 and result.stdout.strip():
+        return Path(result.stdout.strip()).resolve()
+    return None
+
+
+def _candidate_project_dirs(root: Path) -> Iterable[Path]:
+    """Yield directories containing known project version files."""
+    ignored = {".git", ".venv", "venv", "node_modules", "dist", "build", ".tox"}
+    for current, dirs, files in os.walk(root):
+        dirs[:] = [
+            name for name in dirs if name not in ignored and not name.startswith(".")
+        ]
+        names = set(files)
+        if names.intersection(
+            {
+                "pyproject.toml",
+                "package.json",
+                "Cargo.toml",
+                "pom.xml",
+                "build.gradle",
+                "build.gradle.kts",
+            }
+        ) or any(name.endswith(".csproj") for name in names):
+            yield Path(current)
+
+
+def find_project_root(start: Optional[Path] = None) -> Path:
+    """Find the nearest project from a path, or a unique nested project.
+
+    An existing project in the current directory or one of its parents wins,
+    which makes commands inside a nested package unambiguous. When invoked at
+    a repository root with no project metadata there, a sole nested project is
+    selected. Repositories with multiple nested projects must pass
+    ``--project-root`` (or the API's ``project_root=`` argument).
+    """
+    start = (start or Path.cwd()).resolve()
+    current = start if start.is_dir() else start.parent
+
+    for directory in (current, *current.parents):
+        if get_project_version(directory).source:
+            return directory
+
+    repo_root = _git_root(current)
+    if repo_root is None:
+        return current
+
+    candidates = [
+        directory
+        for directory in _candidate_project_dirs(repo_root)
+        if get_project_version(directory).source
+    ]
+    if len(candidates) == 1:
+        return candidates[0]
+    if len(candidates) > 1:
+        choices = ", ".join(
+            str(path.relative_to(repo_root)) or "." for path in candidates
+        )
+        raise RuntimeError(
+            f"Found multiple projects in this repository ({choices}); "
+            "select one with --project-root."
+        )
+    return current
+
+
 def inspect_project(root: Optional[Path] = None) -> VersionInfo:
     return get_project_version(root)
 
 
-def inspect_committed(root: Optional[Path] = None) -> VersionInfo:
-    """Read the version from HEAD (committed code), not working tree."""
+def inspect_committed(
+    root: Optional[Path] = None,
+    *,
+    project_root: Optional[Path] = None,
+    source: Optional[str] = None,
+) -> VersionInfo:
+    """Read a project's version from HEAD, not from the working tree.
+
+    ``root`` is the Git repository root. ``project_root`` identifies a nested
+    package within that repository; ``source`` can pin the manifest selected
+    from the working tree.
+    """
     files_to_check = [
         ("pyproject.toml", r'version\s*=\s*"(.*?)"'),
         ("package.json", None),
@@ -268,6 +349,50 @@ def inspect_committed(root: Optional[Path] = None) -> VersionInfo:
     git_c = ["git"]
     if root is not None:
         git_c = ["git", "-C", str(root)]
+
+    if project_root is not None:
+        project_root = project_root.resolve()
+        git_root = root.resolve() if root is not None else _git_root(project_root)
+        if git_root is None:
+            return VersionInfo(version="unknown", source=None)
+        try:
+            relative_dir = project_root.relative_to(git_root).as_posix()
+        except ValueError as exc:
+            raise RuntimeError(
+                f"Project directory {project_root} is outside Git repository {git_root}."
+            ) from exc
+        selected = source or get_project_version(project_root).source
+        if selected:
+            filenames = [selected]
+        else:
+            filenames = [
+                "pyproject.toml",
+                "package.json",
+                "Cargo.toml",
+                "pom.xml",
+                "build.gradle",
+                "build.gradle.kts",
+            ]
+            filenames.extend(path.name for path in project_root.glob("*.csproj"))
+        patterns = {
+            "pyproject.toml": r'version\s*=\s*"(.*?)"',
+            "package.json": None,
+            "Cargo.toml": r'^version\s*=\s*"(.*?)"',
+            "pom.xml": r"<version>(.*?)</version>",
+            "build.gradle": r'version\s*=\s*["\'](.*?)["\']',
+            "build.gradle.kts": r'version\s*=\s*["\'](.*?)["\']',
+        }
+        files_to_check = []
+        for filename in filenames:
+            git_filename = (
+                f"{relative_dir}/{filename}" if relative_dir != "." else filename
+            )
+            pattern = (
+                r"<Version>(.*?)</Version>"
+                if filename.endswith(".csproj")
+                else patterns.get(filename)
+            )
+            files_to_check.append((git_filename, pattern))
 
     for filename, pattern in files_to_check:
         try:

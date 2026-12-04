@@ -79,7 +79,19 @@ Rule: **in the local checkout, run the local verkit source; everywhere else
   editable install with the PyPI release.
 - Inspect whether running source is dev or PyPI via `verkit inspect` (or `verkit version`).
 
-## 5. Agent-friendly CLI
+## 5. Versioning in monorepos
+
+- From a project directory, verkit uses the nearest ancestor containing a
+  supported version manifest.
+- From a repository root with exactly one nested project, verkit selects that
+  project automatically.
+- If a repository contains multiple projects, pass `--project-root PATH` to
+  `inspect`, `promote`, `tag`, or `release`. For example:
+  `verkit release patch --project-root python --no-push`.
+- Version checks read the selected manifest at that path in `HEAD`, so nested
+  projects can be promoted and tagged without adding a root-level manifest.
+
+## 6. Agent-friendly CLI
 
 - `verkit conventions [--json]` prints this guide (or structured JSON).
 - `verkit init-agent [--mise] [--dir PATH]` adds a pointer to this guide in the

@@ -6,9 +6,17 @@ from typing import List, Optional, Tuple
 
 from rich.console import Console
 
-from verkit.inspector import get_project_version, inspect_committed
+from verkit.inspector import find_project_root, get_project_version, inspect_committed
 
-_VERSION_FILES = ("pyproject.toml", "package.json", "uv.lock", "Cargo.toml")
+_VERSION_FILES = (
+    "pyproject.toml",
+    "package.json",
+    "uv.lock",
+    "Cargo.toml",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+)
 
 
 def _git(*args: str, cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
@@ -91,6 +99,13 @@ def _stage_version_files(git_root: Path, project_root: Path) -> List[str]:
             except ValueError:
                 rel = name
             staged.append(rel)
+    for target in project_root.glob("*.csproj"):
+        found_any = True
+        res = _git("add", str(target), cwd=git_root)
+        if res.returncode != 0:
+            err = (res.stderr or res.stdout or "").strip()
+            raise RuntimeError(f"Failed to stage {target.name}: {err}")
+        staged.append(str(target.relative_to(git_root)))
     if not found_any:
         raise RuntimeError("No version files found to stage after bump.")
     return staged
@@ -143,8 +158,19 @@ def _bump_project_version(part: str, project_root: Path, source: str) -> str:
         if uv_lock.exists():
             try:
                 lock_text = uv_lock.read_text(encoding="utf-8")
-                # Update package version entry in uv.lock if matching current version
-                pattern = rf'(name\s*=\s*"{re.escape(project_root.name)}"\nversion\s*=\s*)"{re.escape(info.version)}"'
+                project_section = re.search(
+                    r"(?ms)^\[project\]\s*(.*?)(?=^\[|\Z)", content
+                )
+                project_name_match = (
+                    re.search(r'^name\s*=\s*["\']([^"\']+)["\']', project_section.group(1), re.MULTILINE)
+                    if project_section
+                    else None
+                )
+                project_name = (
+                    project_name_match.group(1) if project_name_match else project_root.name
+                )
+                # The package name can differ from a monorepo member directory.
+                pattern = rf'(name\s*=\s*"{re.escape(project_name)}"\nversion\s*=\s*)"{re.escape(info.version)}"'
                 if re.search(pattern, lock_text):
                     lock_updated = re.sub(pattern, f'\\1"{new_v}"', lock_text, count=1)
                     uv_lock.write_text(lock_updated, encoding="utf-8")
@@ -268,7 +294,11 @@ def _commit_version_bump(
             if console:
                 console.print(f"[bold green]Committed version bump: {msg}[/bold green]")
 
-    committed_info = inspect_committed(git_root)
+    committed_info = inspect_committed(
+        git_root,
+        project_root=project_root,
+        source=get_project_version(project_root).source,
+    )
     if committed_info.version != new_v:
         raise RuntimeError(
             f"Post-commit verification failed: HEAD has version {committed_info.version!r}, "
@@ -286,7 +316,7 @@ def promote_version(
     allow_amend: bool = True,
 ) -> str:
     """Bump project version and commit it. Returns the new version string."""
-    project_root = (project_root or Path.cwd()).resolve()
+    project_root = (project_root or find_project_root()).resolve()
     git_root = _find_git_root(project_root)
     if not git_root:
         raise RuntimeError("Not inside a git repository.")
@@ -297,7 +327,9 @@ def promote_version(
             "Could not find a project version file (pyproject.toml / package.json)."
         )
 
-    pre_committed_info = inspect_committed(git_root)
+    pre_committed_info = inspect_committed(
+        git_root, project_root=project_root, source=working_info.source
+    )
     if console:
         console.print(
             f"[blue]Bumping {part} from working {working_info.version} "

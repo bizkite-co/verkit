@@ -39,6 +39,16 @@ verkit version
 verkit --version
 ```
 
+From a repository root with one nested project, `verkit` selects that project.
+When a repository contains multiple projects, select one explicitly:
+
+```bash
+verkit inspect --project-root python
+verkit release patch --project-root python --no-push
+```
+
+When run inside a nested project, verkit uses the nearest project metadata.
+
 ### Self-upgrade / Sync to local dev checkout
 Sync active virtualenv to local `~/repos/verkit` dev source (or upgrade from PyPI):
 ```bash

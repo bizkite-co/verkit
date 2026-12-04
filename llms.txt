@@ -8,6 +8,7 @@
 - **Mise template**: Run `verkit init-agent --mise` in a consumer project to write `mise.toml` which sets `VERKIT_DEV = "~/repos/verkit"` and overrides `mise run install` to install local editable source if present.
 - **Inspect**: Run `verkit inspect` (or `verkit version`) to display whether the running verkit is from local dev source or PyPI.
 - **Self-update**: Run `verkit self-up` (or `verkit version up`) to sync/upgrade verkit in the active venv.
+- **Monorepos**: From a repository root, verkit auto-selects a sole nested project. Pass `--project-root PATH` to `inspect`, `promote`, `tag`, or `release` when the repository contains multiple projects; version checks use that manifest's path in `HEAD`.
 
 ## Agent guidance
 - [Conventions guide](https://raw.githubusercontent.com/bizkite-co/verkit/main/src/verkit/agent_guide.md): vim navigation, theme, style rules (no borders — color and formatting instead; no buttons — keyboard-driven BINDINGS + Footer), mise dev-vs-PyPI rule. Also `verkit conventions [--json]`.

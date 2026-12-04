@@ -5,7 +5,7 @@ from typing import Optional, Tuple
 
 from rich.console import Console
 
-from verkit.inspector import get_project_version, inspect_committed
+from verkit.inspector import find_project_root, get_project_version, inspect_committed
 
 
 def _git(*args: str, cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
@@ -85,16 +85,18 @@ def tag_version(
     push_branch: bool = True,
 ) -> str:
     """Create ``vX.Y.Z`` on HEAD from the *committed* version and optionally push."""
-    project_root = (project_root or Path.cwd()).resolve()
+    project_root = (project_root or find_project_root()).resolve()
     git_root = _find_git_root(project_root)
     if not git_root:
         raise RuntimeError("Not inside a git repository.")
 
-    committed_info = inspect_committed(git_root)
+    working_info = get_project_version(project_root)
+    committed_info = inspect_committed(
+        git_root, project_root=project_root, source=working_info.source
+    )
     if committed_info.version == "unknown":
         raise RuntimeError("Could not read version from HEAD. Promote first.")
 
-    working_info = get_project_version(project_root)
     if working_info.version != "unknown" and working_info.version != committed_info.version:
         raise RuntimeError(
             f"Working tree version {working_info.version} differs from HEAD {committed_info.version}. "
