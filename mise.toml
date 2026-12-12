@@ -1,0 +1,11 @@
+[env]
+_.python.venv = { path = ".venv" }
+
+[tasks.install]
+run = "uv sync"
+
+[tasks.test]
+run = "uv run pytest"
+
+[tasks.lint]
+run = "uv run ruff check ."

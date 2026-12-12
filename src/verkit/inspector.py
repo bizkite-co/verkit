@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,8 +13,38 @@ from typing import Iterable, Optional
 from rich.console import Console
 
 
+def _file_url_to_path(url: str) -> str:
+    """Convert a file:// URL into a local filesystem path."""
+    if not url.startswith("file://"):
+        return url
+    parsed = urllib.parse.urlparse(url)
+    return urllib.request.url2pathname(parsed.path)
+
+
+def _editable_project_version(origin_path: str) -> Optional[str]:
+    """Read the live manifest version from an editable package checkout path."""
+    if not origin_path:
+        return None
+    path = Path(origin_path)
+    if not path.exists():
+        return None
+    start = path if path.is_dir() else path.parent
+    for directory in (start, *start.parents):
+        info = get_project_version(directory)
+        if info.source and info.version != "unknown":
+            return info.version
+        if (directory / ".git").exists():
+            break
+    return None
+
+
 def get_installed_version(package_name: str) -> str:
-    """Read the installed package version via importlib.metadata."""
+    """Read the installed package version, preferring live manifest for editable installs."""
+    origin = get_package_origin(package_name)
+    if origin["is_editable"]:
+        live_version = _editable_project_version(origin["path"])
+        if live_version:
+            return live_version
     try:
         return importlib.metadata.version(package_name)
     except Exception:
@@ -29,7 +60,7 @@ def get_package_origin(package_name: str) -> dict:
             data = json.loads(direct_url_raw)
             url = data.get("url", "")
             editable = bool(data.get("dir_info", {}).get("editable", False))
-            path_str = url.removeprefix("file://")
+            path_str = _file_url_to_path(url)
             return {
                 "is_editable": editable,
                 "url": url,
@@ -143,8 +174,10 @@ def display_version_info(
             console.print(f"[bold yellow]Latest PyPI version:[/bold yellow] {latest_v}")
             cmd = upgrade_cmd or "verkit self-up --pypi"
             console.print(f"[dim]Run [bold]{cmd}[/bold] to upgrade.[/dim]")
-        else:
+        elif latest_v == tool_v:
             console.print(f"[dim]Latest PyPI version:[/dim] {latest_v} (up to date)")
+        else:
+            console.print(f"[dim]Latest PyPI version:[/dim] {latest_v}")
 
     try:
         info = get_project_version(root or find_project_root())
